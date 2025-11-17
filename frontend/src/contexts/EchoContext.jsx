@@ -39,7 +39,7 @@ export const EchoProvider = ({ children }) => {
     const WS_ENABLED = import.meta.env.VITE_ENABLE_WS === 'true'
     const WS_DRIVER = (import.meta.env.VITE_WS_DRIVER || 'socketio')
 
-    if (!WS_ENABLED || WS_DRIVER !== 'echo') {
+    if (!isAuthenticated || !WS_ENABLED || WS_DRIVER !== 'echo') {
       return
     }
 

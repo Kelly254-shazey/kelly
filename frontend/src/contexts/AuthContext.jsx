@@ -1,135 +1,153 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
-import api from '../services/api' // Import the main api instance
+'use client';
 
-const AuthContext = createContext()
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react';
+import { useNavigate } from 'react-router-dom';
+import api from '../services/api'; // <-- now exists
+
+const AuthContext = createContext();
 
 export const useAuth = () => {
-  const context = useContext(AuthContext)
+  const context = useContext(AuthContext);
   if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
+    throw new Error('useAuth must be used within an AuthProvider');
   }
-  return context
-}
+  return context;
+};
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null)
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [user, setUser] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [navigate, setNavigate] = useState(null);
 
+  // -----------------------------------------------------------------
+  // 1. Check auth on mount (only in browser)
+  // -----------------------------------------------------------------
   useEffect(() => {
-    checkAuth()
-  }, [])
+    // This component will be rendered inside the Router, so we can get the navigate function
+    const NavigateHandler = () => {
+      const navigate = useNavigate();
+      useEffect(() => {
+        setNavigate(() => navigate);
+      }, [navigate]);
+      return null;
+    };
 
-  const checkAuth = async () => {
+    if (typeof window === 'undefined') return; // SSR guard
+    checkAuth();
+  }, []);
+
+  const checkAuth = useCallback(async () => {
     try {
-      const token = localStorage.getItem('kellyflo-token')
+      const token = localStorage.getItem('kellyflo-token');
       if (token) {
-        // Set the token in axios headers for this request
-        const response = await api.get('/auth/user')
-        setUser(response.data)
-        setIsAuthenticated(true)
-        setError(null)
+        const response = await api.get('/auth/user');
+        setUser(response.data);
+        setIsAuthenticated(true);
+        setError(null);
       }
-    } catch (error) {
-      console.error('Auth check failed:', error)
-      // If token is invalid, clear it
-      if (error.response?.status === 401) {
-        localStorage.removeItem('kellyflo-token')
-        delete api.defaults.headers.common['Authorization']
+    } catch (err) {
+      console.error('Auth check failed:', err);
+      if (err.response?.status === 401) {
+        localStorage.removeItem('kellyflo-token');
+        delete api.defaults.headers.common['Authorization'];
       }
-      setError('Authentication failed. Please login again.')
+      setError('Authentication failed. Please login again.');
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  }, []);
 
+  // -----------------------------------------------------------------
+  // 2. Login
+  // -----------------------------------------------------------------
   const login = async (credentials) => {
     try {
-      setLoading(true)
-      setError(null)
-      
-      const response = await api.post('/auth/login', credentials)
-      const { user, token } = response.data
-      
-      // Store token and set auth header
-      localStorage.setItem('kellyflo-token', token)
-      api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-      
-      setUser(user)
-      setIsAuthenticated(true)
-      setError(null)
-      
-      return response
-    } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Login failed. Please try again.'
-      setError(errorMessage)
-      throw error
-    } finally {
-      setLoading(false)
-    }
-  }
+      setLoading(true);
+      setError(null);
 
+      const response = await api.post('/auth/login', credentials);
+      const { user, token } = response.data;
+
+      localStorage.setItem('kellyflo-token', token);
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
+      setUser(user);
+      setIsAuthenticated(true);
+      if (navigate) navigate('/'); // Redirect to home
+      return response;
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Login failed. Please try again.';
+      setError(msg);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // -----------------------------------------------------------------
+  // 3. Register
+  // -----------------------------------------------------------------
   const register = async (userData) => {
     try {
-      setLoading(true)
-      setError(null)
-      
-      const response = await api.post('/auth/register', userData)
-      const { user, token } = response.data
-      
-      // Store token and set auth header
-      localStorage.setItem('kellyflo-token', token)
-      api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-      
-      setUser(user)
-      setIsAuthenticated(true)
-      setError(null)
-      
-      return response
-    } catch (error) {
-      // Handle Laravel validation errors
-      if (error.response?.data?.errors) {
-        const validationErrors = error.response.data.errors
-        // Format validation errors for display
-        const formattedErrors = Object.values(validationErrors).flat().join(', ')
-        setError(formattedErrors)
-      } else {
-        const errorMessage = error.response?.data?.message || 'Registration failed. Please try again.'
-        setError(errorMessage)
-      }
-      throw error
-    } finally {
-      setLoading(false)
-    }
-  }
+      setLoading(true);
+      setError(null);
 
+      const response = await api.post('/auth/register', userData);
+      const { user, token } = response.data;
+
+      localStorage.setItem('kellyflo-token', token);
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
+      setUser(user);
+      setIsAuthenticated(true);
+      if (navigate) navigate('/');
+      return response;
+    } catch (err) {
+      if (err.response?.data?.errors) {
+        const formatted = Object.values(err.response.data.errors).flat().join(', ');
+        setError(formatted);
+      } else {
+        const msg = err.response?.data?.message || 'Registration failed.';
+        setError(msg);
+      }
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // -----------------------------------------------------------------
+  // 4. Logout
+  // -----------------------------------------------------------------
   const logout = async () => {
     try {
-      // Only call logout API if we have a token
-      const token = localStorage.getItem('kellyflo-token')
-      if (token) {
-        await api.post('/auth/logout')
-      }
-    } catch (error) {
-      console.error('Logout error:', error)
+      const token = localStorage.getItem('kellyflo-token');
+      if (token) await api.post('/auth/logout');
+    } catch (err) {
+      console.error('Logout error:', err);
     } finally {
-      // Always clear local state regardless of API call success
-      localStorage.removeItem('kellyflo-token')
-      delete api.defaults.headers.common['Authorization']
-      setUser(null)
-      setIsAuthenticated(false)
-      setError(null)
+      localStorage.removeItem('kellyflo-token');
+      delete api.defaults.headers.common['Authorization'];
+      setUser(null);
+      setIsAuthenticated(false);
+      setError(null);
+      if (navigate) navigate('/login');
     }
-  }
+  };
 
-  const updateUser = (updatedUser) => {
-    setUser(updatedUser)
-  }
-
-  const clearError = () => {
-    setError(null)
-  }
+  // -----------------------------------------------------------------
+  // 5. Helpers
+  // -----------------------------------------------------------------
+  const updateUser = (updatedUser) => setUser(updatedUser);
+  const clearError = () => setError(null);
 
   const value = {
     user,
@@ -141,12 +159,20 @@ export const AuthProvider = ({ children }) => {
     logout,
     updateUser,
     clearError,
-    checkAuth // Expose checkAuth for manual re-authentication
-  }
+    checkAuth,
+  };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  )
-}
+  // This component will be rendered inside the Router, so we can get the navigate function
+  const NavigateHandler = () => {
+    const navigateHook = useNavigate();
+    useEffect(() => {
+      setNavigate(() => navigateHook);
+    }, [navigateHook]);
+    return null;
+  };
+
+  return <AuthContext.Provider value={value}>{children}<NavigateHandler /></AuthContext.Provider>;
+};
+
+// Optional: default export for easier import
+export default AuthProvider;

@@ -37,7 +37,7 @@ class LiveStreamController extends Controller
   public function endStream(LiveStream $stream)
   {
     // Use Auth facade for consistency
-    if ($stream->user_id !== Auth::id()) {
+    if ($stream->user_id !== auth()->id()) {
       return response()->json(['message' => 'Unauthorized'], 403);
     }
 
@@ -62,14 +62,14 @@ class LiveStreamController extends Controller
   public function joinStream(LiveStream $stream)
   {
     // Check if user is authenticated
-    if (!Auth::check()) {
+    if (!auth()->check()) {
       return response()->json(['message' => 'Authentication required'], 401);
     }
 
     StreamViewer::firstOrCreate([
       'stream_id' => $stream->id,
-      'user_id' => Auth::id()
-    ]);
+      'user_id' => auth()->id(),
+   ]);
 
     $stream->increment('viewer_count');
 
@@ -109,7 +109,7 @@ class LiveStreamController extends Controller
   // Add method to leave stream
   public function leaveStream(LiveStream $stream)
   {
-    if (!Auth::check()) {
+    if (!auth()->check()) {
       return response()->json(['message' => 'Authentication required'], 401);
     }
 

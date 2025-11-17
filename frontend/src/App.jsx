@@ -1,5 +1,5 @@
 import React from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom'
 
 // Context Providers
 import { AuthProvider } from './contexts/AuthContext'
@@ -41,19 +41,19 @@ import { useCall } from './contexts/CallContext'
 
 function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <EchoProvider>
-          <SocketProvider>
-            <CallProvider>
-            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <AppContent />
-            </Router>
-            </CallProvider>
-          </SocketProvider>
-        </EchoProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <ThemeProvider>
+        <AuthProvider>
+          <EchoProvider>
+            <SocketProvider>
+              <CallProvider>
+                <AppContent />
+              </CallProvider>
+            </SocketProvider>
+          </EchoProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </Router>
   )
 }
 
@@ -299,11 +299,11 @@ function CallNotifications({ incomingCall, activeCall, onAccept, onReject }) {
 
 // Public Route Component (redirects to home if already authenticated)
 function PublicRoute({ children }) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated } = useAuth();
 
   if (isAuthenticated) {
-    window.location.href = '/'
-    return null
+    // Use Navigate for client-side routing without a full page reload.
+    return <Navigate to="/" replace />;
   }
 
   return children

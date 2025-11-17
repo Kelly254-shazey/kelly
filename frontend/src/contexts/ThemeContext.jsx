@@ -1,41 +1,68 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+'use client';
 
-const ThemeContext = createContext()
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react'
+
+const ThemeContext = createContext(undefined)
 
 export const useTheme = () => {
-  const context = useContext(ThemeContext)
+  const context = useContext(ThemeContext);
   if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider')
+    throw new Error('useTheme must be used within a ThemeProvider');
   }
-  return context
-}
+  return context;
+};
 
 export const ThemeProvider = ({ children }) => {
-  const [isDark, setIsDark] = useState(false)
+  const [theme, setThemeState] = useState('light')
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('kellyflo-theme')
-    if (savedTheme) {
-      setIsDark(savedTheme === 'dark')
-    } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      setIsDark(prefersDark)
-    }
+    setMounted(true)
+    const savedTheme = localStorage.getItem('theme') || 'light'
+    setThemeState(savedTheme)
+    document.documentElement.classList.toggle('dark', savedTheme === 'dark')
   }, [])
 
-  useEffect(() => {
-    localStorage.setItem('kellyflo-theme', isDark ? 'dark' : 'light')
-    if (isDark) {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-  }, [isDark])
+  const setTheme = useCallback((newTheme) => {
+    setThemeState(newTheme)
+    localStorage.setItem('theme', newTheme)
+    document.documentElement.classList.toggle('dark', newTheme === 'dark')
+  }, [])
 
-  const toggleTheme = () => setIsDark(!isDark)
+  const toggleTheme = useCallback(() => {
+    setTheme(theme === 'dark' ? 'light' : 'dark')
+  }, [theme, setTheme])
+
+  if (!mounted) {
+    return (
+      <ThemeContext.Provider
+        value={{
+          theme: 'light',
+          setTheme: () => {},
+          isDark: false, // Default to not-dark before mount
+          toggleTheme: () => {},
+        }}
+      >
+        {children}
+      </ThemeContext.Provider>
+    )
+  }
+
+  const value = {
+    theme,
+    setTheme,
+    isDark: theme === 'dark',
+    toggleTheme,
+  }
 
   return (
-    <ThemeContext.Provider value={{ isDark, toggleTheme }}>
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   )

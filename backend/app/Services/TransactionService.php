@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\CallTransaction;
 use App\Models\Order;
 use App\Models\Transaction;
+use App\Models\VideoCall;
 use App\Models\Wallet;
 use Illuminate\Support\Facades\DB;
+use App\Exceptions\InsufficientFundsException;
 
 class TransactionService
 {
@@ -13,11 +16,12 @@ class TransactionService
 
   public function processSale($orderId)
   {
-    $order = Order::with(['product', 'buyer', 'seller'])->find($orderId);
+    $order = Order::with(['product', 'buyer', 'seller'])->findOrFail($orderId);
 
     $commission = $order->total_price * self::PLATFORM_COMMISSION;
     $sellerEarnings = $order->total_price - $commission;
 
+    try {
     DB::transaction(function () use ($order, $commission, $sellerEarnings) {
       Transaction::create([
         'user_id' => $order->buyer_id,
@@ -34,20 +38,17 @@ class TransactionService
         'user_id' => $order->seller_id,
         'order_id' => $order->id,
         'type' => 'sale',
-        'amount' => $order->total_price,
+        'amount' => $sellerEarnings,
         'fee' => $commission,
         'net_amount' => $sellerEarnings,
         'description' => "Sale: {$order->product->title}",
         'status' => 'completed'
       ]);
 
-      $sellerWallet = Wallet::where('user_id', $order->seller_id)->first();
-      if (!$sellerWallet) {
-        $sellerWallet = Wallet::create(['user_id' => $order->seller_id]);
-      }
-
-      $sellerWallet->balance += $sellerEarnings;
-      $sellerWallet->total_earnings += $sellerEarnings;
+      $sellerWallet = Wallet::firstOrCreate(
+        ['user_id' => $order->seller_id]
+      );
+      $sellerWallet->deposit($sellerEarnings);
       $sellerWallet->save();
 
       $order->product->is_sold = true;
@@ -57,6 +58,9 @@ class TransactionService
       $order->payment_status = 'completed';
       $order->save();
     });
+    } catch (\Exception $e) {
+            throw new \Exception('Transaction failed: ' . $e->getMessage());
+        }
   }
 
   public function processCallCreditPurchase($userId, $amount, $paymentMethod)
@@ -79,7 +83,7 @@ class TransactionService
 
   public function chargeForPremiumCall($callId)
   {
-    $call = VideoCall::find($callId);
+    $call = VideoCall::findOrFail($callId);
     $ratePerMinute = 0.10; // $0.10 per minute
     $minutes = ceil($call->duration / 60);
     $chargeAmount = $minutes * $ratePerMinute;
@@ -113,7 +117,7 @@ class TransactionService
 
     $userWallet = Wallet::where('user_id', $userId)->first();
     if (!$userWallet || !$userWallet->canAfford($cost)) {
-      throw new \Exception('Insufficient balance for sponsored post');
+      throw new InsufficientFundsException('Insufficient balance for sponsored post');
     }
 
     DB::transaction(function () use ($userId, $postId, $duration, $cost, $userWallet) {
@@ -134,4 +138,5 @@ class TransactionService
       ]);
     });
   }
+
 }

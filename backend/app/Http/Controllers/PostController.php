@@ -178,6 +178,4 @@ class PostController extends Controller
       'likes_count' => $comment->likes_count
     ]);
   }
-
-  // DELETE EVERYTHING BELOW THIS LINE - THESE ARE DUPLICATES
 }
